@@ -1,0 +1,152 @@
+// WorkSpace Platform
+
+Enum workspace_role {
+  OWNER
+  MEMBER
+}
+
+Enum task_status {
+  TODO
+  IN_PROGRESS
+  DONE
+}
+
+Enum task_priority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+Enum otp_purpose {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+Table users {
+  id integer [pk, increment]
+  name varchar(100) [not null]
+  email varchar(255) [not null, unique]
+  password varchar(255) [not null, note: 'bcrypt hash']
+  is_verified boolean [not null, default: false]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table workspaces {
+  id integer [pk, increment]
+  name varchar(150) [not null]
+  owner_id integer [not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table workspace_members {
+  id integer [pk, increment]
+  role workspace_role [not null, default: 'MEMBER']
+  user_id integer [not null]
+  workspace_id integer [not null]
+  joined_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (workspace_id, user_id) [unique]
+    user_id
+  }
+}
+
+Table projects {
+  id integer [pk, increment]
+  name varchar(150) [not null]
+  description text
+  workspace_id integer [not null]
+  start_date date
+  due_date date
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    workspace_id
+  }
+}
+
+Table tasks {
+  id integer [pk, increment]
+  title varchar(200) [not null]
+  description text
+  status task_status [not null, default: 'TODO']
+  priority task_priority [not null, default: 'MEDIUM']
+  due_date date
+  project_id integer [not null]
+  assignee_id integer
+  created_by_id integer [not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (project_id, status)
+    assignee_id
+  }
+}
+
+Table comments {
+  id integer [pk, increment]
+  body text [not null]
+  task_id integer [not null]
+  author_id integer [not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    task_id
+  }
+}
+
+Table activities {
+  id integer [pk, increment]
+  action varchar(100) [not null]
+  details text
+  actor_id integer [not null]
+  project_id integer [not null]
+  task_id integer
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (project_id,created_at)
+  }
+}
+
+Table otps {
+  id integer [pk, increment]
+  purpose otp_purpose [not null]
+  code varchar(255) [not null]
+  attempts integer [not null, default: 0, note: 'wrong guesses; code dies at 5']
+  user_id integer [not null]
+  expires_at timestamptz [not null]
+  consumed_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (user_id, purpose)
+  }
+}
+
+// Relationships
+
+Ref: workspaces.owner_id > users.id [delete: restrict]
+
+Ref: workspace_members.user_id > users.id [delete: cascade]
+Ref: workspace_members.workspace_id > workspaces.id [delete: cascade]
+
+Ref: projects.workspace_id > workspaces.id [delete: cascade]
+
+Ref: tasks.project_id > projects.id [delete: cascade]
+Ref: tasks.assignee_id >? users.id [delete: set null]
+Ref: tasks.created_by_id > users.id [delete: restrict]
+
+Ref: comments.task_id > tasks.id [delete: cascade]
+Ref: comments.author_id > users.id [delete: restrict]
+
+Ref: activities.project_id > projects.id [delete: cascade]
+Ref: activities.actor_id > users.id [delete: restrict]
+Ref: activities.task_id >? tasks.id [delete: set null]
+
+Ref: otps.user_id > users.id [delete: cascade]
